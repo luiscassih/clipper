@@ -50,6 +50,20 @@ fn select(force_portal: bool) -> Option<Vec<String>> {
     }
 }
 
+fn clean_cache(dir: &std::path::Path) {
+    let max_age = std::time::Duration::from_secs(3 * 24 * 60 * 60);
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let ours = name.starts_with("raw_") || name.starts_with("from_");
+        let modified = entry.metadata().and_then(|m| m.modified()).ok();
+        let age = modified.and_then(|t| t.elapsed().ok());
+        if ours && age.is_some_and(|a| a > max_age) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Blocks until the recording is stopped. Returns the raw file.
 fn record(audio: bool, force_portal: bool) -> Result<Option<PathBuf>, String> {
     let runtime = env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
@@ -79,6 +93,7 @@ fn record(audio: bool, force_portal: bool) -> Result<Option<PathBuf>, String> {
 
     let cache = home().join(".cache/clipper");
     fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    clean_cache(&cache);
     let file = cache.join(format!("raw_{}.mkv", stamp()));
     let log = cache.join("recorder.log");
 
