@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm base-devel git rust gtk4 gtk4-layer-shell dbus github-cli
+
+      - uses: actions/checkout@v6
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        run: |
+          name="clipper-$GITHUB_REF_NAME-x86_64-linux"
+          mkdir "$name"
+          cp target/release/clipper README.md "$name/"
+          if [ -f LICENSE ]; then cp LICENSE "$name/"; fi
+          tar czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" clipper-*.tar.gz* --repo "$GITHUB_REPOSITORY" --generate-notes
